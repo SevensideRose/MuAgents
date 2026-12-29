@@ -1,0 +1,38 @@
+{
+  "name": "muagents",
+  "version": "0.1.0",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "build": "vite build web",
+    "start": "node server/main.ts",
+    "dev": "npm run build && npm start",
+    "typecheck": "tsc --noEmit",
+    "test:unit": "node --test \"tests/unit/**/*.test.ts\"",
+    "test:integration": "npm run build && node --test \"tests/integration/**/*.test.ts\"",
+    "test": "npm run test:unit && npm run test:integration",
+    "check": "npm run typecheck && npm test"
+  },
+  "dependencies": {
+    "@earendil-works/pi-ai": "1.10.0",
+    "@fastify/cookie": "^11",
+    "@fastify/static": "^9",
+    "fastify": "^5",
+    "ignore": "7.0.18",
+    "koffi": "3.5.0",
+    "react": "^19",
+    "react-dom": "^19",
+    "zod": "^4"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "typescript": "~6.0.3",
+    "vite": "^8"
+  }
+}

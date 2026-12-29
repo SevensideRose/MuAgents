@@ -1,0 +1,43 @@
+.review-file { min-width: 0; }
+.review-file > button.quiet { height: 27px; padding: 0; color: var(--green); }
+.review-file > button[aria-expanded="false"] svg { transform: rotate(-90deg); }
+.file-content {
+  min-width: 0; overflow-wrap: anywhere; margin: 5px 0 10px; padding: 12px;
+  border: 1px solid var(--line); background: white; border-radius: 8px;
+}
+.file-meta {
+  display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 10px;
+  align-items: baseline; margin-bottom: 7px;
+}
+.file-meta strong { font-size: 13px; }
+.file-meta code { font-size: 12px; color: #546473; overflow-wrap: anywhere; }
+.file-switch, .file-pager { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+.file-switch { border-bottom: 1px solid var(--line); margin: 8px 0; }
+.file-switch button {
+  height: 32px; font-size: 13px; padding: 0 9px; border-radius: 5px 5px 0 0;
+  border-bottom: 2px solid transparent; color: var(--muted);
+}
+.file-switch button[aria-pressed="true"] { color: var(--green); border-color: transparent transparent var(--green); background: var(--tint); }
+.file-pager button { padding: 0 5px; height: 28px; }
+.file-lines, .file-text, .file-hex {
+  max-height: 42dvh; overflow: auto; background: #f7f9fa; direction: ltr; tab-size: 4;
+  margin: 6px 0 0; border-radius: 6px; font: 13px/1.65 Consolas, monospace;
+}
+.file-text, .file-hex { padding: 9px; }
+.file-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.file-lines:focus-visible, .file-content pre:focus-visible { outline: 2px solid var(--green); }
+.file-line {
+  display: grid; grid-template-columns: 5ch 5ch 3ch minmax(0,1fr) 6ch;
+  align-items: baseline; padding-right: 6px;
+}
+.file-line code { font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; unicode-bidi: isolate; }
+.file-line.add { color: #0b563f; background: #def5e8; }
+.file-line.remove { color: #8f322c; background: #ffe8e6; }
+.file-line span { text-align: right; color: #596a75; font-size: 11px; user-select: none; }
+.file-line b { text-align: center; user-select: none; }
+@media (max-width: 540px) {
+  .file-content { padding: 7px; }
+  .file-meta { display: block; }
+  .file-switch button { padding: 0 5px; }
+  .file-line { grid-template-columns: 4ch 4ch 2ch minmax(0,1fr) 6ch; }
+}

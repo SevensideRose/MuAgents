@@ -1,0 +1,32 @@
+# 依赖与构建产物
+node_modules/
+web/dist/
+coverage/
+*.tsbuildinfo
+
+# 本地数据、日志与敏感凭据
+*.sqlite*
+*.log
+.env
+.env.*
+*.key
+*.pem
+
+# 内部研发规范、过程文档、脚本与测试套件
+/openspec/
+/docs/
+/scripts/
+/tests/
+/AGENTS.md
+/CLAUDE.md
+
+# AI 助手与编辑器本地配置
+.agents/
+.claude/
+.codex/
+.cursor/
+.gemini/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
