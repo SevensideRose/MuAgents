@@ -53,7 +53,7 @@ export async function createSession(db: Journal, meta: Meta, input: unknown): Pr
       try { confirmProject(project, body.identityHash) }
       catch { throw failure(409, 'PROJECT_CHANGED') }
       const session = createSessionWithTeam(tx, {
-        id: randomUUID(), projectId: project.projectId, title: body.title, team: body.team, imageRef: body.imageRef ?? null,
+        id: randomUUID(), projectId: project.projectId, title: body.title, team: body.team,
       })
       return { status: 201, body: session }
     },

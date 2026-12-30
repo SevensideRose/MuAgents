@@ -78,6 +78,8 @@ export type ToolCall = {
   [K in ToolName]: { name: K; args: z.infer<typeof schemas[K]> }
 }[ToolName]
 
+const commandHelp = 'Windows 沙箱仅支持 argv 形式 ["node", ...参数] 或 ["cmd","/d","/s","/c","单段脚本"]。cwd 是副本内相对目录，根目录用 . 表示。'
+
 const descriptions: Record<ToolName, string> = {
   list: '列出本任务副本的相对目录，根目录用 . 表示。',
   read: '分段读取文本，返回原始字节摘要及文本格式。',
@@ -85,13 +87,13 @@ const descriptions: Record<ToolName, string> = {
   write: '完整写入文本。仅新建时 expectedHash 为 null，覆盖须提供原始摘要。',
   edit: '按同一原版批量替换唯一且互不重叠的文本片段。',
   delete: '按原始摘要删除指定文件。',
-  run: '在离线容器中执行一条命令。',
-  request_network: '申请单次联网，在本次调用中等待用户决定并返回执行结果或拒绝原因。',
+  run: '离线执行一条命令。' + commandHelp,
+  request_network: '申请单次联网，在本次调用中等待用户决定并返回执行结果或拒绝原因。' + commandHelp,
   finish: '提交结果摘要、证据与未完成项，必须是本次响应的最后一个工具。',
   delegate: '从同一分派版本向指定成员分配一批任务。',
   integrate: '说明理由并采纳或退回指定成员任务的候选成果。',
   resolve_conflict: '针对当前集成版本解决一项冲突。仅 write_merged 时提供 content。',
-  verify: '在独立验证副本中按序准备依赖，再离线执行测试。',
+  verify: '在独立验证副本中按序准备依赖，再离线执行测试。联网准备须逐条审批。' + commandHelp,
 }
 
 type Kind = 'main' | 'member'

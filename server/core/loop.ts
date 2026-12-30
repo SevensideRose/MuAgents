@@ -42,7 +42,7 @@ const errors: Record<string, string> = {
   MODEL_CANCELLED: '模型调用已停止',
   GOAL_INCOMPLETE: '存在未完成目标，请检查任务结果',
   REVIEW_STALE: '冻结版本或证据已失效，未提交审阅',
-  SANDBOX_CLEANUP: '容器清理未确认，已停止后续操作',
+  SANDBOX_CLEANUP: '沙箱清理未确认，已停止后续操作',
   STORAGE_UNAVAILABLE: '无法完成工作区或任务记录，请检查本机存储',
   WORKSPACE_UNREADABLE: '无法读取工作区',
   UNSAFE_PATH: '无法核实工作区路径',

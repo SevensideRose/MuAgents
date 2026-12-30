@@ -5,7 +5,6 @@ import { budgetActions, canEndVerification, mayDecide, type TaskView, type Round
 import type { Client } from './setup.ts'
 import { CommandInfo } from './TaskRecord.tsx'
 import { Dialog, Icon } from './ui.tsx'
-import { ImageEditor } from './Workspace.tsx'
 
 export type Action = (request: () => Promise<unknown>) => Promise<boolean>
 type Controls = { api: Client, act: Action, busy: boolean }
@@ -28,7 +27,7 @@ function Approval({ api, act, busy, session, task, card }: Bound & { task:TaskVi
     <h3><Icon name="shield"/>申请单次联网</h3>
     <div><bdi>{task.binding?.name ?? (task.parentId ? '协作成员' : '主 Agent')}</bdi> · {task.goal}</div>
     <small>任务 <code>{task.id}</code> · 工作区 <code>{card.workspaceId}</code></small>
-    <small>容器镜像 <code>{session.imageRef}</code></small>
+    <small>命令环境 · Windows 原生沙箱</small>
     <CommandInfo card={card}/>
     <p>批准后，这条命令及其子进程可访问外部网络，可能向外发送项目数据。权限仅限本次，后续命令仍默认离线。</p>
     {valid ? <div className="actions">
@@ -40,8 +39,8 @@ function Approval({ api, act, busy, session, task, card }: Bound & { task:TaskVi
   </section>
 }
 
-export function RoundActions({ api, act, busy, snapshot, round, refresh }: Controls & {
-  snapshot: SessionSnapshot, round:Round, refresh:()=>Promise<void>
+export function RoundActions({ api, act, busy, snapshot, round }: Controls & {
+  snapshot: SessionSnapshot, round:Round
 }) {
   const { session } = snapshot
   const tasks = [round.root,...round.members.map(m=>m.task)]
@@ -56,10 +55,7 @@ export function RoundActions({ api, act, busy, snapshot, round, refresh }: Contr
     })}
     {!!blocked.length && <section className="prompt-card">
       <h3><Icon name="terminal"/>命令环境受阻</h3>
-      <p>请检查本机 Docker Linux 引擎、镜像与写入权限。恢复后手动重试，联网需重新批准。</p>
-      <fieldset disabled={busy}>
-        <ImageEditor api={api} snapshot={snapshot} saved={() => void refresh()}/>
-      </fieldset>
+      <p>请核对 Windows x64 的 AppContainer 支持与副本权限。恢复后手动重试，联网需重新批准。也可以停止本轮。</p>
       {blocked.map(task => <div key={task.id} className="blocked-entry">
         <strong>{task.binding?.name ?? '任务'} · {task.goal}</strong>
         <p>{task.error?.message}</p>

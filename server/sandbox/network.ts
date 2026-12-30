@@ -7,23 +7,23 @@ import type { Journal } from '../storage/journal.ts'
 import { failure } from '../storage/transaction.ts'
 import type { Copies } from '../workspace/copies.ts'
 import { Approvals } from './approval.ts'
-import { docker, type Docker } from './docker.ts'
-import { OfflineRunner, resolveImage, runtimeUser, type OfflineResult, type RunOptions } from './offline.ts'
+import { windowsDriver, type Driver } from './driver.ts'
+import { OfflineRunner, fingerprint, workspaceIdentity, type OfflineResult, type RunOptions } from './offline.ts'
 
 type ApprovalError = 'APPROVAL_EXPIRED' | 'APPROVAL_DENIED' | 'APPROVAL_STALE'
 export type NetworkResult = Omit<OfflineResult, 'error'> & { error: OfflineResult['error'] | ApprovalError }
-interface Options { driver?: Docker; now?: () => number; ttlMs?: number }
+interface Options { driver?: Driver; now?: () => number; ttlMs?: number }
 
 export class NetworkService {
   #copies: Copies
   #db: Journal
-  #driver: Docker
+  #driver: Driver
   #approvals: Approvals
   #runner: OfflineRunner
   #stop = new AbortController()
   #jobs = new Set<Promise<NetworkResult>>()
 
-  constructor(journal: Journal, copies: Copies, { driver = docker, now, ttlMs }: Options = {}) {
+  constructor(journal: Journal, copies: Copies, { driver = windowsDriver, now, ttlMs }: Options = {}) {
     this.#copies = copies
     this.#db = journal
     this.#driver = driver
@@ -33,8 +33,8 @@ export class NetworkService {
 
   decide(...args: Parameters<Approvals['decide']>) { return this.#approvals.decide(...args) }
   recovered(workspaceId: Id) { this.#runner.recovered(workspaceId) }
-  observeImage(sessionId: Id, ref: string | null, imageId: string) {
-    return this.#approvals.observeImage(sessionId, ref, imageId)
+  observeEnvironment(sessionId: Id, imageId: string) {
+    return this.#approvals.observeEnvironment(sessionId, imageId)
   }
 
   async close() {
@@ -67,26 +67,25 @@ export class NetworkService {
       try {
         return await this.#copies.withContainer(op, wid, async lease => {
           entered = true
-          const user = runtimeUser(lease.directory)
-          if (user === undefined) return stopped('UNSAFE_WORKSPACE')
-          if (!user) return stopped('SANDBOX_PERMISSIONS', 'blocked')
+          const directoryId = workspaceIdentity(lease.directory)
+          if (directoryId === undefined) return stopped('UNSAFE_WORKSPACE')
           let unavailable = false
           let changed = false
-          const image = async () => {
-            const digest = await resolveImage(this.#driver, lease.imageRef, signal)
+          const resolveFingerprint = async () => {
+            const digest = await fingerprint(this.#driver, signal)
             if (!digest) unavailable = true
             else {
-              changed = !!options?.expectedImageId && options.expectedImageId !== digest
-              await this.observeImage(op.sessionId, lease.imageRef, digest)
+              changed = !!options?.expectedFingerprint && options.expectedFingerprint !== digest
+              await this.observeEnvironment(op.sessionId, digest)
             }
-            return runtimeUser(lease.directory) === user ? digest : undefined
+            return workspaceIdentity(lease.directory) === directoryId ? digest : undefined
           }
-          const imageId = await image()
+          const imageId = await resolveFingerprint()
           if (!imageId) return stopped('SANDBOX_UNAVAILABLE', 'blocked')
-          if (options?.expectedImageId && imageId !== options.expectedImageId) return stopped('IMAGE_CHANGED')
+          if (options?.expectedFingerprint && imageId !== options.expectedFingerprint) return stopped('IMAGE_CHANGED')
           let approval: Awaited<ReturnType<Approvals['wait']>>
           try {
-            approval = await this.#approvals.wait(op, lease, commandId, command, reason, signal, user, imageId, image)
+            approval = await this.#approvals.wait(op, lease, commandId, command, reason, signal, directoryId, imageId, resolveFingerprint)
           } catch (error) {
             if (error instanceof Error && 'code' in error) {
               if (error.code === 'UNSAFE_PATH') return stopped('UNSAFE_WORKSPACE')
@@ -103,7 +102,7 @@ export class NetworkService {
         })
       } catch (error) {
         if (entered || !(error instanceof Error && 'code' in error && error.code === 'WORKSPACE_BUSY')) throw error
-        // 只等待已有文件写入。未知容器或冻结锁不得绕过。
+        // 只等待已有文件写入。未知作业或冻结锁不得绕过。
         if (this.#db.workspaceLock(wid)?.purpose !== 'files') return stopped('SANDBOX_BUSY', 'blocked')
         await delay(20, undefined, { signal }).catch(() => {})
       }

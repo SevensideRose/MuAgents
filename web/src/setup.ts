@@ -1,12 +1,11 @@
 import type { z } from 'zod'
 import type { AgentProfile, ApprovalRequest, ChangeSet, PublicModel, Session } from '../../shared/domain.ts'
-import { ApiError, Id, validImageRef } from '../../shared/base.ts'
+import { ApiError, Id } from '../../shared/base.ts'
 import { etag, routes, TeamInput, type ModelInput, type ModelUpdate, type SessionSnapshot,
   type ApprovalDecision, type ReviewDecision } from '../../shared/http.ts'
 import { ToolName, memberTools } from '../../shared/tools.ts'
 import { sessionEvents } from './events.ts'
 
-export { validImageRef }
 export type Inspection = ReturnType<typeof routes.inspectProject.responses[200]['parse']>
 export type AgentDraft = ReturnType<typeof agentDraft>
 export type SetupSession = Pick<SessionSnapshot, 'session' | 'project' | 'team' | 'tasks'>
@@ -14,7 +13,6 @@ export interface SessionDraft {
   title: string
   path: string
   project: Inspection | undefined
-  imageRef: string
   agents: AgentDraft[]
 }
 
@@ -42,22 +40,12 @@ export function teamInput(agents: AgentDraft[], models: readonly PublicModel[]) 
 }
 
 export function buildSession(draft: SessionDraft, models: readonly PublicModel[]) {
-  const { path, project, agents, imageRef, title } = draft
+  const { path, project, agents, title } = draft
   if (!project || path !== project.canonicalPath) throw new Error('请检查项目目录')
-  if (imageRef.trim() && !validImageRef(imageRef.trim())) throw new SetupError('INVALID_IMAGE')
   return routes.createSession.body.parse({
-    title: title.trim(), imageRef: imageRef.trim() || null, projectId: project.projectId,
+    title: title.trim(), projectId: project.projectId,
     identityHash: project.identityHash, team: teamInput(agents, models),
   })
-}
-
-const environmentErrors = new Set(['SANDBOX_UNAVAILABLE', 'SANDBOX_PERMISSIONS', 'SANDBOX_CLEANUP', 'SANDBOX_BUSY'])
-type TaskState = Pick<SessionSnapshot['tasks'][number], 'rootId' | 'state' | 'error'>
-export function canChangeImage(session: Pick<Session, 'state' | 'activeRootId'>, tasks: readonly TaskState[]) {
-  if (session.state === 'idle') return true
-  const current = tasks.filter(t => t.rootId === session.activeRootId)
-  return session.state === 'active' && !current.some(t => t.state === 'cancelling') &&
-    current.some(t => t.state === 'blocked' && t.error?.retryable && environmentErrors.has(t.error.code))
 }
 
 // 必须先检查原始 authority，否则浏览器会把 127.1 等别名解析成 127.0.0.1。最终判定由后端执行。
@@ -81,11 +69,10 @@ const errors: Record<string, string> = {
   APPLY_UNAVAILABLE: '此版本暂未开放写回。',
   RECOVERY_REQUIRED: '项目仍有待核对的写回记录，请先检查恢复清单。',
   BUDGET_LIMIT: '常规调用余额不足。追加后请重新提交修改意见。',
-  SANDBOX_UNAVAILABLE: '本机命令环境暂不可用，请检查 Docker Linux 引擎与镜像。',
+  SANDBOX_UNAVAILABLE: '无法建立 Windows 原生沙箱，请检查系统支持与副本权限。',
   CURSOR_INVALID: '事件位置已失效，正在重新获取会话快照。',
   PRECONDITION_REQUIRED: '缺少操作所需的版本，请刷新后核对。',
-  INVALID_IMAGE: '请填写本机镜像名或摘要，不要加入命令参数。',
-  SANDBOX_BUSY: '会话中仍有容器或命令占用工作区，请待清理完成后重试。',
+  SANDBOX_BUSY: '沙箱仍占用工作区，请待清理完成后重试。',
   TASK_STALE: '任务状态已变化，请重新打开会话后核对。',
   PROJECT_CHANGED: '目录身份已变化，请重新检查项目。',
   WORKSPACE_CHANGED: '项目文件已变化，请重新检查项目。',
@@ -286,14 +273,6 @@ export function client(csrf: string, expired: () => void, send: Send = fetch) {
         body: routes.resolveRecovery.body.parse({ acknowledgedPaths }),
         confirm: v => v.id === change.id && v.sessionId === sessionId && v.state === 'resolved',
       })
-    },
-    setRuntime: async ({ id, version }: Resource, value: string) => {
-      const imageRef = value.trim()
-      if (!validImageRef(imageRef)) throw new SetupError('INVALID_IMAGE')
-      const session = await request(routes.setRuntime, 200, routes.setRuntime.responses[200],
-        { id, version, body: routes.setRuntime.body.parse({ imageRef }) })
-      if (session.id !== id || session.imageRef !== imageRef) throw new SetupError('UNCONFIRMED')
-      return session
     },
     setTeam: ({ id, version }: Resource, input: TeamInput) =>
       request(routes.setTeam, 200, routes.setTeam.responses[200], { id, version, body: TeamInput.parse(input) }),

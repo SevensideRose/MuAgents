@@ -4,13 +4,7 @@ import type { SandboxRuntime } from '../sandbox/runtime.ts'
 import { writeMeta } from './models.ts'
 
 export function runtimeRoutes(app: FastifyInstance, runtime: SandboxRuntime) {
-  const { setRuntime, retryTask, endVerification } = routes
-  app.put(setRuntime.path, async (request, reply) => {
-    setRuntime.query.parse(request.query)
-    const { sessionId } = setRuntime.params.parse(request.params)
-    const saved = await runtime.setRuntime(writeMeta(request), sessionId!, request.body)
-    return reply.header('ETag', etag(saved.version)).send(saved)
-  })
+  const { retryTask, endVerification } = routes
   app.post(retryTask.path, async (request, reply) => {
     retryTask.query.parse(request.query)
     const { sessionId, id } = retryTask.params.parse(request.params)

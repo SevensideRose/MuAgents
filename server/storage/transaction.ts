@@ -118,6 +118,7 @@ export class Transaction {
       const prev = CommandRecord.parse(JSON.parse(String(row.body)))
       if (prev.sessionId !== sessionId || prev.taskId !== taskId || prev.workspaceId !== workspaceId ||
           prev.rootId !== record.rootId || prev.epoch !== record.epoch || prev.lockToken !== record.lockToken ||
+          prev.backend !== record.backend || prev.temporaryIdentity && prev.temporaryIdentity !== record.temporaryIdentity ||
           prev.imageId !== record.imageId || prev.containerId && prev.containerId !== record.containerId ||
           prev.state === 'cleaned' && record.state !== 'cleaned' ||
           prev.state === 'started' && record.state === 'creating') throw failure(409, 'TASK_STALE')
@@ -362,7 +363,7 @@ export class Transaction {
       if (!previous) {
         if (record.state !== 'pending') throw failure(409, 'APPROVAL_STALE')
       } else {
-        // 摘要还覆盖镜像和副本等外部输入，不能只比较调用方传入的摘要。
+        // 摘要还覆盖环境和副本等外部输入，不能只比较调用方传入的摘要。
         if (!('bindingHash' in previous) || previous.bindingHash !== record.bindingHash ||
             previous.createdAt !== record.createdAt || previous.expiresAt !== record.expiresAt ||
             previous.taskId !== record.taskId || previous.workspaceId !== record.workspaceId ||

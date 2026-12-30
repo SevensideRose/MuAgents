@@ -126,7 +126,7 @@ export function lifecycle(db: Journal, storage: string, sandbox: Pick<SandboxRun
     return { rootId, sessionId, epoch, taskId: rootId, requestId: randomUUID() }
   }
 
-  // 引擎失联时保留等待状态和锁。重复停止可立即重新检查，后台只回收登记过的容器。
+  // 清理受阻时保留等待状态和锁。重复停止可立即重新检查，后台只回收登记过的作业。
   function schedule(sid: Id, rootId: Id) {
     const prior = pending.get(rootId)
     if (prior) return prior
@@ -143,7 +143,7 @@ export function lifecycle(db: Journal, storage: string, sandbox: Pick<SandboxRun
           if (!task || task.state !== 'cancelling' && !isClosing(task) || task.error?.code === 'SANDBOX_CLEANUP') return
           saveTask(tx, { ...task, updatedAt: new Date().toISOString(), version: task.version+1,
             error: { requestId: randomUUID(), code: 'SANDBOX_CLEANUP', retryable: true,
-              message: '尚未确认执行已停止。请检查本机 Docker 引擎，系统将自动重试清理。' } })
+              message: '尚未确认沙箱已停止。请保留工作副本，系统将自动重试清理。' } })
         })
         throw failure(503, 'SANDBOX_CLEANUP')
       }

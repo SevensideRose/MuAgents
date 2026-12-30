@@ -1,9 +1,10 @@
 import { z } from 'zod'
 import { Hash, Id, UInt } from '../../shared/base.ts'
 
-// 不持久化命令、工作路径或输出。先记录创建意图，再按完整 ID 或命令名和标签回收。
+// 不持久化命令、工作路径或输出。旧字段 imageId、containerId 分别保存环境指纹与随机作业标识。
 export const CommandRecord = z.strictObject({
   commandId: Id, sessionId: Id, taskId: Id, rootId: Id, epoch: UInt, workspaceId: Id, lockToken: Id,
+  backend: z.literal('appcontainer').optional(), temporaryIdentity: z.string().regex(/^win32:[a-f0-9]{48}$/).optional(),
   imageId: z.string().regex(/^sha256:[a-f0-9]{64}$/), containerId: Hash.nullable(),
   state: z.enum(['creating', 'started', 'cleaned']),
 }).refine(row => row.state !== 'started' || row.containerId !== null)

@@ -124,8 +124,9 @@ export class Plans {
         const command = check.commandId && commands.get(check.commandId)
         if (!command || command.taskId !== op.rootId || command.workspaceId !== check.workspaceId ||
             command.state !== 'cleaned') stale()
-        if (digest && command.imageId !== digest)
-          return notRun(id, 'IMAGE_CHANGED', '镜像摘要已变更，当前环境尚未重新验证')
+        if (!digest) return notRun(id, 'SANDBOX_UNAVAILABLE', '无法复核运行环境，请重新验证')
+        if (command.imageId !== digest)
+          return notRun(id, 'IMAGE_CHANGED', '沙箱环境已变更，当前环境尚未重新验证')
       }
     }
     return current.checks

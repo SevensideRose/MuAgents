@@ -75,7 +75,7 @@ function evidence(db: Journal, change: ChangeSet, result: Result) {
     const item = load(outputRef)
     const { command, network, imageId, durationMs, output, truncated, paths, ...saved } = Step.parse(JSON.parse(item.text))
     const run = runs.get(commandId)
-    // 在创建容器前受阻时可没有执行登记。实际通过的命令必须有匹配且已经回收的容器。
+    // 在创建作业前受阻时可没有执行登记。实际通过的命令必须有匹配且已经回收的作业。
     if (!isDeepStrictEqual(saved, check) || item.summary !== check.summary || truncated !== item.truncated ||
         run && (run.taskId !== rootId || run.rootId !== rootId || run.imageId !== imageId || run.state !== 'cleaned') ||
         phase === 'test' && network || status === 'passed' && (reason || paths.length || !run?.containerId)) stale()

@@ -3,6 +3,7 @@ import { Directory, Id, Path, Positive, UInt } from '../../shared/base.ts'
 import { Op, Workspace } from '../../shared/domain.ts'
 import { randomUUID } from 'node:crypto'
 import type { WorkspaceLease } from '../sandbox/offline.ts'
+import type { CommandRecord } from '../sandbox/runtime-schema.ts'
 import type { Journal } from '../storage/journal.ts'
 import { failure } from '../storage/transaction.ts'
 import { inspectPath, readRegular } from './platform.ts'
@@ -244,6 +245,18 @@ export class Copies {
     }
   }
 
+  // 重启后任务可能已中断。只向匹配原命令登记与锁的回收方返回路径，禁止据此重新执行。
+  recoveryDirectory(row: CommandRecord) {
+    const { sessionId, workspaceId, rootId, taskId, lockToken } = row
+    const workspace = this.#db.get('workspace', sessionId, workspaceId)
+    const ref = this.#db.copyRef(sessionId, rootId, workspaceId)
+    if (this.#db.workspaceLock(workspaceId)?.token !== lockToken || !workspace || workspace.rootId !== rootId ||
+        workspace.ownerTaskId !== taskId || ref?.taskId !== taskId || ref.storageRef !== workspace.storageRef ||
+        inspectPath(this.#root, '.').identity !== this.#owner ||
+        inspectPath(this.#root, ref.storageRef).identity !== ref.identity) throw failure(409, 'UNSAFE_PATH')
+    return join(this.#root, ref.storageRef)
+  }
+
   lookup = (id: Id): WorkspaceLease | undefined => {
     const reservation = this.#containers.get(id)
     if (!reservation) return
@@ -251,8 +264,10 @@ export class Copies {
     try {
       const { directory } = this.#verify(op, id, token, true)
       const { session } = this.#task(op)
+      const project = this.#db.getProject(session.projectId)
+      if (!project) return
       return { workspaceId: id, sessionId: op.sessionId, rootId: op.rootId, taskId: op.taskId,
-        epoch: op.epoch, directory, imageRef: session.imageRef }
+        epoch: op.epoch, directory, project: project.canonicalPath }
     } catch { return }
   }
 
@@ -263,7 +278,7 @@ export class Copies {
     try {
       const lease = this.lookup(id)
       if (!lease) deny('UNSAFE_PATH')
-      // 未明确收到容器已回收的结果时，保留持久锁，等待核对。
+      // 未明确收到作业已回收的结果时，保留持久锁，等待核对。
       release = false
       const result = await use(lease)
       release = result.cleaned === true

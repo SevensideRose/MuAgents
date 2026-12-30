@@ -109,15 +109,6 @@ function Workbench({ api }: { api: Client }) {
     setModels(all => [profile, ...all.filter(m => m.id !== profile.id)])
   }
 
-  function imageSaved(value: Session) {
-    // 镜像单独提交，不覆盖用户尚未保存的团队选择。
-    setSnapshot(current => current && { ...current, session: value })
-    setDraft(previous => ({ ...previous, imageRef: value.imageRef ?? '' }))
-    setSessions(history => history.map(item => item.id === value.id ? value : item))
-    setNotice('已更新本会话的镜像，容器启动前会检查本机环境。')
-    window.scrollTo(0, 0)
-  }
-
   return <div className={'shell' + (nav ? ' toggled' : '')}>
     <button className="scrim" aria-label="关闭导航" onClick={() => setNav(false)}/>
     <nav id="sidebar" aria-label="本机工作台">
@@ -146,7 +137,7 @@ function Workbench({ api }: { api: Client }) {
         <button className="icon" aria-label="切换侧栏" aria-controls="sidebar" onClick={() => setNav(!nav)}>
           <Icon name="panel" size={19}/></button>
         <span className="crumb">工作台</span><span className="slash">/</span>
-        <span>{sessionPage ? (snapshot ? settings ? '团队与镜像' : '编程对话' : '新建会话') : '模型配置'}</span>
+        <span>{sessionPage ? (snapshot ? settings ? '团队设置' : '编程对话' : '新建会话') : '模型配置'}</span>
         <div className="spacer"/>
         <button type="button" className="quiet" onClick={() => setHelp(true)}><Icon name="help"/>使用说明</button>
       </header>
@@ -167,7 +158,7 @@ function Workbench({ api }: { api: Client }) {
               edit={text => setInputs(prev=>({...prev,[snapshot.session.id]:text}))}/>
           : sessionPage ? <Workspace key={snapshot?.session.id ?? 'new'} api={api} models={models} draft={draft}
               change={v => { setDraft(v); setNotice('') }} snapshot={snapshot} busy={busy} setBusy={setBusy}
-              save={id => open(id, true)} imageSaved={imageSaved} manage={() => navigate(models.length ? 'models' : 'add')}/>
+              save={id => open(id, true)} manage={() => navigate(models.length ? 'models' : 'add')}/>
           : <Models api={api} models={models} add={page === 'add'} busy={busy} setBusy={setBusy} update={update}
               back={() => navigate('session')}/>)}
       </main>
@@ -178,7 +169,7 @@ function Workbench({ api }: { api: Client }) {
         <p>输入项目绝对路径，检查目录。添加模型后，手动测试连接。选择一个通过测试的主模型，按需添加协作成员。</p>
         <p>核对服务地址和项目范围后创建会话。在对话框输入目标，发送后主 Agent 可调用模型并委派工作。展开任务查看工具、证据和成员输出。</p>
         <h3>管理执行</h3>
-        <p>项目命令默认离线。联网前请核对命令与用途。追加额度会允许更多模型调用，可能产生费用。停止整轮会撤销未执行的授权，待审时停止会放弃当前版本。</p>
+        <p>项目命令使用 Windows 原生沙箱，默认离线。联网前请核对命令与用途。追加额度会允许更多模型调用，可能产生费用。停止整轮会撤销未执行的授权，待审时停止会放弃当前版本。</p>
       </div>
       <AccessHelp/>
     </Dialog>}

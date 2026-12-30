@@ -144,7 +144,7 @@ export function Conversation({api, initial, models, configure, text, edit, busy}
         <div className="project-line"><Icon name="folder" size={15}/><code>{project.canonicalPath}</code></div>
       </div>
       <button className="outline" type="button" disabled={pending} onClick={()=>configure(snapshot)}>
-        <Icon name="sliders"/>团队与镜像
+        <Icon name="sliders"/>团队设置
       </button>
     </div>
     <details className="receivers">
@@ -175,7 +175,7 @@ export function Conversation({api, initial, models, configure, text, edit, busy}
           round={round} number={index+1} active={round===current} refresh={refresh} path={project.canonicalPath}
           repeat={idle && !text ? () => { edit(round.root.goal); composer.current?.focus() } : undefined}/>)}
         {current && <RoundActions api={api} snapshot={snapshot} act={act} busy={blocked}
-          round={current} refresh={refresh}/>}
+          round={current}/>}
       </div>
       <div className="chat-dock">
         {currentTask && <BudgetPanel key={currentTask.id} api={api} act={act} busy={blocked} session={session}

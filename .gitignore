@@ -19,6 +19,8 @@ coverage/
 /tests/
 /AGENTS.md
 /CLAUDE.md
+.test-windows-access-*/
+.sandbox-tests/
 
 # AI 助手与编辑器本地配置
 .agents/

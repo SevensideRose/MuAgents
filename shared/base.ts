@@ -6,9 +6,6 @@ export const Time = z.iso.datetime()
 export const UInt = z.int().nonnegative()
 export const Positive = z.int().positive()
 export const NonBlank = z.string().regex(/\S/u)
-export function validImageRef(ref: string | null): ref is string {
-  return !!ref && /^[a-zA-Z0-9][a-zA-Z0-9./:@_-]*$/.test(ref)
-}
 export const Entity = { id: Id, createdAt: Time, updatedAt: Time, version: Positive }
 
 // 契约只排除可由字符串识别的非法路径。访问磁盘还须逐组件核验真实身份。

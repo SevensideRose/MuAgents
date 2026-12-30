@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { Access, accessPath, api, Exchange, Health, healthPath } from './access.ts'
-import { ApiError, Hash, Id, NonBlank, Path, Positive, Time, UInt, validImageRef } from './base.ts'
+import { ApiError, Hash, Id, NonBlank, Path, Positive, Time, UInt } from './base.ts'
 import {
   AgentProfile, ApprovalRequest, Budget, ChangeSet, Decision, Evidence, Exclusion, FileDelta,
   Message, ModelProfile, PublicModel, Reduction, Session, Task, TaskOutput, TaskState, Usage,
@@ -69,7 +69,7 @@ export type TeamInput = z.infer<typeof TeamInput>
 export const Project = z.strictObject({ projectId: Id, canonicalPath: NonBlank, identityHash: Hash })
 export type Project = z.infer<typeof Project>
 const CreateSession = z.strictObject({
-  title: NonBlank, projectId: Id, identityHash: Hash, imageRef: NonBlank.refine(validImageRef).nullish(),
+  title: NonBlank, projectId: Id, identityHash: Hash, imageRef: z.null().optional(),
   team: TeamInput.refine(t => [t.main, ...t.members].every(a => a.id === undefined)),
 })
 const TaskView = Task.safeExtend({ tools: z.array(ToolSummary), excluded: z.array(Exclusion).optional(),
@@ -163,7 +163,6 @@ export const routes = {
   createSession: route('POST', '/sessions', CreateSession, { 201: Session }),
   listSessions: get('/sessions', z.array(Session)),
   getSession: get(session, SessionSnapshot),
-  setRuntime: route('PUT', session + '/runtime', z.strictObject({ imageRef: NonBlank.refine(validImageRef) }), { 200: Session }, 'Session'),
   setTeam: route('PUT', session + '/team', TeamInput, { 200: Session }, 'Session'),
   sendMessage: route('POST', session + '/messages', z.strictObject({ text: NonBlank }), { 202: turn }),
   getTask: get(task, TaskDetail),

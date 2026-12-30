@@ -34,6 +34,7 @@ export const AgentProfile = z.strictObject({
 export const SessionState = z.enum(['idle','active','reviewing','applying','recovery'])
 export const Session = z.strictObject({
   ...Entity, title: NonBlank, projectId: Id, mainId: Id, memberIds: ids, teamVersion: Positive,
+  // 保留旧会话记录的只读字段。新会话固定为 null，不能用于选择沙箱。
   imageRef: NonBlank.nullable(), state: SessionState, activeRootId: maybeId, lastSeq: UInt, lastMessageAt: Time.nullable(),
 }).refine(s => (s.state === 'idle') === (s.activeRootId === null) && !s.memberIds.includes(s.mainId))
 

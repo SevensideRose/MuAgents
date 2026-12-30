@@ -15,7 +15,7 @@ export function mainForVersion(db: Journal, session: Session, version: number) {
 }
 
 type Binding = Pick<AgentProfile, 'modelProfileId' | 'modelProfileVersion'>
-type NewSession = Pick<Session, 'id' | 'title' | 'projectId'> & { imageRef?: string | null; team: TeamInput }
+type NewSession = Pick<Session, 'id' | 'title' | 'projectId'> & { team: TeamInput }
 const memberAllowed = new Set<ToolName>(memberTools)
 
 // 新轮不能自动替换团队选定的模型版本。已启动的轮次直接按 teamVersion 回读原快照。
@@ -78,7 +78,7 @@ export function createSessionWithTeam(tx: Transaction, input: NewSession, allowe
   const now = new Date().toISOString()
   const { mainId, memberIds, agents } = assemble(tx, parsed.data, undefined, now, allowed)
   const session = Session.parse({
-    id: input.id, title: input.title, projectId: input.projectId, imageRef: input.imageRef ?? null,
+    id: input.id, title: input.title, projectId: input.projectId, imageRef: null,
     version: 1, createdAt: now, updatedAt: now, mainId, memberIds, teamVersion: 1,
     state: 'idle', activeRootId: null, lastSeq: 0, lastMessageAt: null,
   })

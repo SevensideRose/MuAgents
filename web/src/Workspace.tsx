@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from 'react'
-import type { PublicModel, Session } from '../../shared/domain.ts'
+import type { PublicModel } from '../../shared/domain.ts'
 import { ToolName, memberTools } from '../../shared/tools.ts'
-import { agentDraft, buildSession, canChangeImage, errorText, modelFor, roundHistory, SetupError, teamInput,
-  validImageRef, type AgentDraft, type Client, type Inspection, type SessionDraft, type SetupSession } from './setup.ts'
-import { Diagram, Dialog, Icon, type IconName } from './ui.tsx'
+import { agentDraft, buildSession, errorText, modelFor, roundHistory, SetupError, teamInput,
+  type AgentDraft, type Client, type Inspection, type SessionDraft, type SetupSession } from './setup.ts'
+import { Diagram, Icon, type IconName } from './ui.tsx'
 
 export const statuses = {
   idle: '空闲', active: '执行中', reviewing: '待审阅', applying: '写回中', recovery: '待核对',
@@ -14,7 +14,6 @@ export function newSession(snapshot?: SetupSession): SessionDraft {
     title: snapshot?.session.title ?? '',
     path: snapshot?.project.canonicalPath ?? '',
     project: undefined,
-    imageRef: snapshot?.session.imageRef ?? '',
     agents: [agentDraft('main', snapshot?.team.main),
       ...snapshot?.team.members.map(m => agentDraft('member', m)) ?? []],
   }
@@ -40,62 +39,6 @@ function ProjectIssue({ issue }: { issue: SetupError }) {
   return <div className="error" role="alert">{issue.message}
     {issue.paths.map(path => <div key={path}><code>{path}</code></div>)}
   </div>
-}
-
-function ImageField({ value, change, optional = false }: {
-  value: string; change: (v: string) => void; optional?: boolean
-}) {
-  return <label>容器镜像 {optional && <em>可选</em>}
-    <input className="mono" spellCheck="false" value={value} required={!optional}
-      placeholder="例如 node:24" onChange={e => change(e.target.value)}/>
-    {value.trim() && !validImageRef(value.trim()) && <small className="warning">{new SetupError('INVALID_IMAGE').message}</small>}
-  </label>
-}
-
-export function ImageEditor({ api, snapshot, saved }: {
-  api: Client; snapshot: SetupSession; saved: (value: Session) => void
-}) {
-  const { session, tasks } = snapshot
-  const allowed = canChangeImage(session, tasks)
-  const [editing, setEditing] = useState(false)
-  const [imageRef, setImageRef] = useState('')
-  const [error, setError] = useState('')
-  const [saving, setSaving] = useState(false)
-  const valid = allowed && validImageRef(imageRef.trim()) && imageRef.trim() !== session.imageRef
-  async function save() {
-    if (saving || !valid) return
-    setSaving(true)
-    setError('')
-    try {
-      saved(await api.setRuntime(session, imageRef))
-      setEditing(false)
-    } catch (err) { setError(errorText(err)) }
-    finally { setSaving(false) }
-  }
-  return <>
-    <div className="row wrap">
-      <p>容器镜像　<code>{session.imageRef || '未选择'}</code></p>
-      <button type="button" className="outline" disabled={!allowed} onClick={() => {
-        setImageRef(session.imageRef ?? ''); setError(''); setEditing(true)
-      }}><Icon name="edit" size={15}/>{session.imageRef ? '更换镜像' : '选择镜像'}</button>
-    </div>
-    {!allowed && <small>仅当会话空闲或环境受阻且没有活动命令时才能更改。</small>}
-    {editing && <Dialog title="设置会话镜像" busy={saving} close={() => setEditing(false)}>
-      <form onSubmit={e => { e.preventDefault(); void save() }}>
-        <fieldset className="stack" disabled={saving}>
-          <div className="summary-box"><strong>{session.title}</strong><small>当前镜像</small>
-            <code>{session.imageRef || '未选择'}</code></div>
-          <ImageField value={imageRef} change={setImageRef}/>
-          <p>使用本机已准备的 Linux 镜像。仅更改本会话，尚未执行的联网授权将失效。更换镜像后需要重新准备验证环境。</p>
-        </fieldset>
-        {error && <p role="alert" className="error">{error}</p>}
-        <div className="actions">
-          <button type="button" className="outline" disabled={saving} onClick={() => setEditing(false)}>取消</button>
-          <button className="primary" disabled={saving || !valid}>{saving ? '保存中…' : '确认设置'}</button>
-        </div>
-      </form>
-    </Dialog>}
-  </>
 }
 
 const tools: Record<ToolName, string> = {
@@ -161,16 +104,15 @@ function Agent({ agent, index, models, update, remove, manage }: {
   </div>
 }
 
-export function Workspace({ api, models, manage, snapshot, save, imageSaved, draft, change, busy, setBusy }: {
+export function Workspace({ api, models, manage, snapshot, save, draft, change, busy, setBusy }: {
   api: Client; models: PublicModel[]; manage: () => void; snapshot: SetupSession | null
-  imageSaved: (value: Session) => void
   save: (id: string) => Promise<void>; draft: SessionDraft; change: (v: SessionDraft) => void
   busy: boolean; setBusy: (v: boolean) => void
 }) {
   const [issue, setIssue] = useState<SetupError>()
   const [error, setError] = useState('')
-  const { project, agents, path, title, imageRef } = draft
-  const ready = !!(snapshot || project) && !!title.trim() && (!!snapshot || !imageRef.trim() || validImageRef(imageRef.trim())) &&
+  const { project, agents, path, title } = draft
+  const ready = !!(snapshot || project) && !!title.trim() &&
     agents.every(a => a.name.trim() && modelFor(a, models))
   const roots = roundHistory(snapshot?.tasks ?? [])
   const linked = agents.flatMap(a => {
@@ -265,12 +207,10 @@ export function Workspace({ api, models, manage, snapshot, save, imageSaved, dra
         </Section>
 
         <Section title="会话设置" icon="sliders">
-          {snapshot ? <ImageEditor api={api} snapshot={snapshot} saved={imageSaved}/> : <div className="pair">
-            <label>会话名称<input placeholder="检查后默认使用目录名" value={title}
-              onChange={e => change({ ...draft, title: e.target.value })}/></label>
-            <ImageField optional value={imageRef} change={v => change({ ...draft, imageRef: v })}/>
-          </div>}
-          <small>仅使用本机已有的 Linux 镜像。未选择时无法执行容器命令。</small>
+          {!snapshot && <label>会话名称<input placeholder="检查后默认使用目录名" value={title}
+            onChange={e => change({ ...draft, title: e.target.value })}/></label>}
+          <p>命令环境 · Windows 原生沙箱</p>
+          <small>命令和验证仅支持 Windows x64。默认离线，联网须逐条批准。无法建立隔离时会阻止执行。</small>
         </Section>
       </div>
       <aside className="card summary">

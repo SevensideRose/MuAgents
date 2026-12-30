@@ -39,8 +39,8 @@ function reject(reply: FastifyReply, status: number, code: string, message: stri
 }
 
 const failures: Record<string, [number, string]> = {
-  SANDBOX_UNAVAILABLE: [503, '请检查本机 Docker Linux 引擎和已安装镜像'],
-  SANDBOX_BUSY: [409, '容器正在运行或尚未完成回收'],
+  SANDBOX_UNAVAILABLE: [503, '无法建立 Windows 原生沙箱，请检查系统支持与副本权限'],
+  SANDBOX_BUSY: [409, '沙箱仍在运行或尚未完成清理'],
   TASK_STALE: [409, '任务已变化，请刷新后重试'],
   REVIEW_STALE: [409, '待审版本已失效，请刷新后核对'],
   RECOVERY_REQUIRED: [409, '该项目存在未解决的写回记录，请先完成人工核对'],

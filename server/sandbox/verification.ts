@@ -136,7 +136,7 @@ export class Verification {
             checks.push(check)
             continue
           }
-          // 仅服务端生成的验证工作区可用。输入检查在持有容器锁时、实际启动前执行。
+          // 仅服务端生成的验证工作区可用。输入检查在持有作业锁时、实际启动前执行。
           const result = await this.#sandbox.run(op, workspace.id, call, signal, pin, verifyInputs)
           op.epoch = result.epoch
           if (result.endedByUser) endedByUser = true
@@ -166,7 +166,7 @@ export class Verification {
             break
           } else if (status === 'blocked' || phase === 'prepare' && status !== 'passed') blocked = reason
         }
-        // 证据落库后才释放副本。镜像变化必须从原快照重新准备，旧步骤不能计入最终结论。
+        // 证据落库后才释放副本。环境变化必须从原快照重新准备，旧步骤不能计入最终结论。
         const released = await this.#retention.releaseVerification(op, workspace.id)
         if (released.state !== 'released') throw failure(503, 'SANDBOX_CLEANUP')
         if (restart) continue

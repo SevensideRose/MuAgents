@@ -15,7 +15,7 @@ interface Authorization {
   commandId: Id
   command: Command
   imageId: string
-  user: string
+  directoryId: string
   valid: () => boolean
 }
 
@@ -27,9 +27,8 @@ export function takeAuthorization(ticket: object) {
   return value
 }
 
-export const environment = Object.freeze([
-  '--env=HOME=/tmp', '--env=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',
-])
+// 隔离策略、固定入口和环境模板版本参与绑定，临时目录以命令为单位独立分配。
+export const environment = 'win32-x64-lpac-v1'
 
 // 不使用交付清单或 .gitignore。安装后的依赖、缓存和空目录同样是命令输入。
 function content(directory: string, cwd: string) {
@@ -58,7 +57,7 @@ interface Context {
   signal: AbortSignal
   lock: Id
   imageId: string
-  user: string
+  directoryId: string
   version: number
   expires: number
   wake: () => void
@@ -66,10 +65,10 @@ interface Context {
 
 function binding(context: Context, request: ApprovalRequest,
   files = content(context.lease.directory, request.command.cwd)) {
-  const { op, lease, imageId, user, version } = context
+  const { op, lease, imageId, directoryId, version } = context
   return createHash('sha256').update(JSON.stringify([
     op.sessionId, op.rootId, op.taskId, op.epoch, request.commandId, request.command.argv, request.command.cwd,
-    request.command.timeoutMs, request.reason, imageId, lease.imageRef, user, environment, lease.workspaceId, version,
+    request.command.timeoutMs, request.reason, imageId, directoryId, environment, lease.workspaceId, version,
     files, request.expiresAt,
   ])).digest('hex')
 }
@@ -115,9 +114,9 @@ export class Approvals {
     this.#ttl = ttl
   }
 
-  async observeImage(sessionId: Id, ref: string | null, imageId: string) {
+  async observeEnvironment(sessionId: Id, imageId: string) {
     const outdated = [...this.#waiting].filter(([, ctx]) => ctx.op.sessionId === sessionId &&
-      ctx.lease.imageRef === ref && ctx.imageId !== imageId)
+      ctx.imageId !== imageId)
     if (!outdated.length) return
     await this.#db.write(tx => {
       for (const [id] of outdated) {
@@ -136,7 +135,7 @@ export class Approvals {
     const ref = this.#db.copyRef(sessionId, rootId, lease.workspaceId)
     const held = this.#db.workspaceLock(lease.workspaceId)
     if (signal.aborted || session?.activeRootId !== rootId ||
-        session.state !== 'active' || session.imageRef !== lease.imageRef || task?.rootId !== rootId ||
+        session.state !== 'active' || task?.rootId !== rootId ||
         task.state !== state || task.epoch !== epoch || workspace?.rootId !== rootId ||
         workspace.version !== version || workspace.ownerTaskId !== taskId || workspace.state !== 'ready' ||
         workspace.kind !== 'verification' && task.workspaceId !== workspace.id || ref?.taskId !== taskId ||
@@ -193,14 +192,14 @@ export class Approvals {
   }
 
   async wait(op: Op, lease: WorkspaceLease, commandId: Id, command: Command, reason: string,
-    signal: AbortSignal, user: string, imageId: string, resolveImage: () => Promise<string | undefined>) {
+    signal: AbortSignal, directoryId: string, imageId: string, resolveFingerprint: () => Promise<string | undefined>) {
     const { sessionId, taskId } = op
     const lock = this.#db.workspaceLock(lease.workspaceId)
     const workspace = this.#db.get('workspace', sessionId, lease.workspaceId)
     if (!lock || !workspace) throw failure(409, 'APPROVAL_STALE')
     const wake = Promise.withResolvers<void>()
     const wakeUp = () => wake.resolve()
-    const ctx: Context = { op, lease, signal, lock: lock.token, imageId, user, version: workspace.version,
+    const ctx: Context = { op, lease, signal, lock: lock.token, imageId, directoryId, version: workspace.version,
       expires: Number.MAX_SAFE_INTEGER, wake: wake.resolve }
     if (!this.#owned(ctx, 'running')) throw failure(409, 'APPROVAL_STALE')
     const files = content(lease.directory, command.cwd)
@@ -210,7 +209,7 @@ export class Approvals {
       decidedAt: null, consumedAt: null, expiresAt: '',
     }
     const { id } = request
-    // 取消、额度收尾和镜像切换也可能从别的服务撤销授权。提交后立即唤醒原等待者。
+    // 取消、额度收尾和环境变化也可能从别的服务撤销授权。提交后立即唤醒原等待者。
     const unsubscribe = this.#db.subscribe(sessionId, events => {
       if (events.some(e => e.type === 'approval.changed' && e.payload.approvalId === id &&
           e.payload.state !== 'pending' || e.type === 'task.changed' && e.taskId === taskId &&
@@ -236,7 +235,7 @@ export class Approvals {
       await wake.promise
       const current = this.#db.get('approval', sessionId, id)!
       const valid = current.state === 'granted' && this.#current(ctx, 'waiting_approval') &&
-        await resolveImage() === imageId && this.#matches(ctx, current, 'waiting_approval')
+        await resolveFingerprint() === imageId && this.#matches(ctx, current, 'waiting_approval')
       const result = await this.#db.write(tx => {
         const saved = tx.get('approval', sessionId, id)!
         const task = tx.get('task', sessionId, taskId)!
@@ -254,7 +253,7 @@ export class Approvals {
       })
       if (result !== 'consumed') return { state: result }
       const ticket = Object.freeze({})
-      permissions.set(ticket, { op, workspaceId: lease.workspaceId, commandId, command, imageId, user,
+      permissions.set(ticket, { op, workspaceId: lease.workspaceId, commandId, command, imageId, directoryId,
         valid: () => this.#db.get('approval', sessionId, id)?.state === 'consumed' &&
           this.#matches(ctx, request, 'running') })
       return { state: 'consumed' as const, ticket }
