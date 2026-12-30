@@ -1,15 +1,18 @@
 import { createHash, randomUUID } from 'node:crypto'
 import {
-  isContextOverflow, type AssistantMessage, type Context, type Models, type Tool, type ToolCall,
+  isContextOverflow, type AssistantMessage, type AssistantMessageEvent, type Context, type Models, type Tool, type ToolCall,
 } from '@earendil-works/pi-ai'
 import { builtinModels } from '@earendil-works/pi-ai/providers/all'
 import type { ApiError, Id } from '../../shared/base.ts'
 import { ModelProfile, type Usage } from '../../shared/domain.ts'
+import type { CallActivity } from '../../shared/events.ts'
 import { CatalogItem } from '../../shared/http.ts'
+import { ToolName } from '../../shared/tools.ts'
 import { validateEndpoint, type AuthorizedTarget } from './target.ts'
 import { connect, isolatedAuth, supported } from './transport.ts'
 
 export type ModelEvent = { callId: Id } & (
+  | ({ type: 'phase' } & CallActivity)
   | { type: 'text', text: string }
   | { type: 'tool', toolCallId: string, name: string, args: ToolCall['arguments'] }
   | { type: 'end', reason: 'stop' | 'toolUse' | 'length', usage: Usage }
@@ -113,10 +116,23 @@ function publicText(forms: readonly string[]) {
   }
 }
 
-function incomplete(tool: ToolCall, forms: readonly string[]) {
+function phaseOf(event: AssistantMessageEvent, forms: readonly string[]): Omit<CallActivity, 'callId'> | undefined {
+  switch (event.type) {
+    case 'thinking_start': case 'thinking_delta':
+      return { phase: 'thinking', toolName: null }
+    case 'text_start': case 'text_delta':
+      return { phase: 'responding', toolName: null }
+    case 'toolcall_start': case 'toolcall_delta': {
+      const block = event.partial.content[event.contentIndex]
+      const name = block?.type === 'toolCall' ? ToolName.safeParse(block.name).data : null
+      return { phase: 'calling_tool', toolName: name && !containsCredential(name, forms) ? name : null }
+    }
+  }
+}
+
+function incomplete(tool: ToolCall) {
   return !tool.id || !tool.name || tool.argumentsError !== undefined ||
-    !tool.arguments || typeof tool.arguments !== 'object' || Array.isArray(tool.arguments) ||
-    containsCredential([tool.id, tool.name, tool.arguments], forms)
+    !tool.arguments || typeof tool.arguments !== 'object' || Array.isArray(tool.arguments)
 }
 
 // 只在这次调用的副本中处理展示文本。
@@ -176,7 +192,11 @@ export function createRuntime(collection: Models = builtinModels({ authContext: 
   ): AsyncGenerator<ModelEvent> {
     const tracker = usageTracker()
     const { usage } = tracker
-    const error = (code: Code): ModelEvent => ({ type: 'error', callId, error: failure(callId, code), usage })
+    const error = (code: Code, recoverable = true): ModelEvent => {
+      const detail = failure(callId, code)
+      if (code === 'MODEL_INTERRUPTED') detail.retryable = !probing && recoverable
+      return { type: 'error', callId, error: detail, usage }
+    }
     const controller = new AbortController()
     const timeoutMs = probing ? 30_000 : 600_000
     const signal = AbortSignal.any([caller, controller.signal, AbortSignal.timeout(timeoutMs)])
@@ -222,11 +242,9 @@ export function createRuntime(collection: Models = builtinModels({ authContext: 
         ...(limits && {
           onPayload(payload: unknown) {
             options.onPayload(payload)
-            // 受控端点均声明 max_tokens，避免兼容库默认发送对方不识别的字段。
-            const { max_completion_tokens: _, ...body } = fields(payload)
             // 该兼容服务单独计算推理额度。联调关闭推理，避免在输出上限之外产生推理用量。
             const disableThinking = new URL(profile.baseUrl).origin === 'https://api.siliconflow.cn'
-            return { ...body, max_tokens: maxTokens, ...(disableThinking && { enable_thinking: false }) }
+            return disableThinking ? { ...fields(payload), enable_thinking: false } : payload
           },
           onResponse({ status, headers }) {
             const request = headers['x-request-id'] ?? headers['request-id']
@@ -237,12 +255,19 @@ export function createRuntime(collection: Models = builtinModels({ authContext: 
         onProviderStreamEvent: tracker.observe,
       })
       usage.totalCalls = 1
+      let previous: ReturnType<typeof phaseOf>
       for await (const event of events) {
         const message = event.type === 'done' ? event.message : event.type === 'error' ? event.error : event.partial
         tracker.update(message)
         if (signal.aborted) {
           yield error(errorCode(signal))
           return
+        }
+        const phase = probing ? undefined : phaseOf(event, forms)
+        if (phase && (phase.phase !== previous?.phase || phase.toolName !== previous.toolName)) {
+          previous = phase
+          yield { type: 'phase', callId, ...phase }
+          signal.throwIfAborted()
         }
         if (event.type === 'text_delta') {
           const text = redact(event.delta, false)
@@ -253,6 +278,12 @@ export function createRuntime(collection: Models = builtinModels({ authContext: 
         const tail = redact('', true)
         if (tail) yield { type: 'text', callId, text: tail }
         signal.throwIfAborted()
+        const calls = message.content.filter(block => block.type === 'toolCall')
+        // 回显优先于流中断和参数错误，整批禁止重试。
+        if (calls.some(tool => containsCredential([tool.id, tool.name, tool.arguments, tool.argumentsError], forms))) {
+          yield error(probing ? 'MODEL_TOOLS_UNAVAILABLE' : 'MODEL_INTERRUPTED', false)
+          return
+        }
         if (event.type === 'error') {
           yield error(errorCode(signal, connection.status(), message))
           return
@@ -262,9 +293,8 @@ export function createRuntime(collection: Models = builtinModels({ authContext: 
           return
         }
         // 只使用正常终止后的全量工具列表。任何一条参数不完整都不能下发部分结果。
-        const calls = message.content.filter(block => block.type === 'toolCall')
         if (event.reason === 'deferred' || (event.reason === 'length' && calls.length > 0) ||
-            (event.reason === 'toolUse' && calls.length === 0) || calls.some(tool => incomplete(tool, forms))) {
+            (event.reason === 'toolUse' && calls.length === 0) || calls.some(incomplete)) {
           yield error(probing ? 'MODEL_TOOLS_UNAVAILABLE' : 'MODEL_INTERRUPTED')
           return
         }

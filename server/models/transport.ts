@@ -29,7 +29,10 @@ function compatible({ profile }: AuthorizedTarget): Model<'openai-completions'> 
     id: profile.modelId, name: profile.name, provider: profile.provider, api: 'openai-completions',
     baseUrl: profile.baseUrl, input: ['text'], reasoning: false, contextWindow: profile.contextWindow,
     maxTokens: profile.maxOutput, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-    compat: { supportsFinishReason: true, supportsStore: false },
+    compat: {
+      supportsFinishReason: true, supportsStore: false,
+      ...(new URL(profile.baseUrl).hostname !== 'api.openai.com' && { maxTokensField: 'max_tokens' }),
+    },
   }
 }
 

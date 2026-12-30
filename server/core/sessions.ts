@@ -28,8 +28,10 @@ export function sessionSnapshot(db: Journal, sessionId: Id): SessionSnapshot {
       const agent = bound && [bound.main, ...bound.members].find(a => a.id === task.agentId)
       const model = agent && db.getModel(agent.modelProfileId, agent.modelProfileVersion)
       const decision = task.parentId && db.integrationDecision(sessionId, task.rootId, task.id)
+      const activity = task.state === 'running' && db.callActivity(sessionId, task.id, task.epoch)
       return {
         ...task, tools: db.toolSummaries(sessionId, task.id),
+        ...(activity && { activity }),
         ...(agent && model ? { binding: { name: agent.name, modelProfileId: model.id, modelProfileVersion: model.version,
           provider: model.provider, modelId: model.modelId, baseUrl: model.baseUrl } } : {}),
         ...(decision ? { integration: { action:decision.action, reason:decision.reason } } : {}),

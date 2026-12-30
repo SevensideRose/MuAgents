@@ -5,7 +5,7 @@ import {
   AgentProfile, ApprovalRequest, Budget, ChangeSet, Decision, Evidence, Exclusion, FileDelta,
   Message, ModelProfile, PublicModel, Reduction, Session, Task, TaskOutput, TaskState, Usage,
 } from './domain.ts'
-import { BudgetView, ToolSummary } from './events.ts'
+import { BudgetView, CallActivity, ToolSummary } from './events.ts'
 import { ToolName } from './tools.ts'
 
 export { BudgetView, ToolSummary }
@@ -73,6 +73,7 @@ const CreateSession = z.strictObject({
   team: TeamInput.refine(t => [t.main, ...t.members].every(a => a.id === undefined)),
 })
 const TaskView = Task.safeExtend({ tools: z.array(ToolSummary), excluded: z.array(Exclusion).optional(),
+  activity: CallActivity.optional(),
   binding: z.strictObject({ name: NonBlank, modelProfileId: Id, modelProfileVersion: Positive,
     modelId: NonBlank, provider: NonBlank, baseUrl: model.baseUrl }).optional(),
   integration: z.strictObject({ action: z.enum(['accept','return']), reason: NonBlank }).optional(),

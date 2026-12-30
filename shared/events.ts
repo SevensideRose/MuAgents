@@ -3,6 +3,14 @@ import { ApiError, Hash, Id, NonBlank, Positive, Time, UInt } from './base.ts'
 import {
   ApprovalState, Budget, ChangeState, Check, Conflict, Reduction, SessionState, TaskState, Usage, isAcceptedState,
 } from './domain.ts'
+import { ToolName } from './tools.ts'
+
+export const CallPhase = z.enum(['waiting', 'thinking', 'responding', 'calling_tool'])
+export type CallPhase = z.infer<typeof CallPhase>
+export const CallActivity = z.strictObject({
+  callId: Id, phase: CallPhase, toolName: ToolName.nullable(),
+}).refine(a => a.phase === 'calling_tool' || a.toolName === null)
+export type CallActivity = z.infer<typeof CallActivity>
 
 const output = z.strictObject({ callId: Id, text: z.string().min(1) })
 const message = output.extend({ messageId: Id })
@@ -51,6 +59,7 @@ function events<M extends z.ZodRawShape>(metadata: M) {
   const scope = { ...metadata, rootId: Id.nullable(), taskId: Id.nullable(), agentId: Id.nullable() }
   const member = { ...scope, taskId: Id, agentId: Id }
   return z.discriminatedUnion('type', [
+    z.strictObject({ ...member, rootId: Id, type: z.literal('call.progressed'), payload: CallActivity }),
     z.strictObject({ ...scope, type: z.literal('message.delta'), payload: message }),
     z.strictObject({ ...scope, type: z.literal('message.done'), payload: message.extend(terminal) }),
     z.strictObject({ ...member, type: z.literal('task.output.delta'), payload: output }),

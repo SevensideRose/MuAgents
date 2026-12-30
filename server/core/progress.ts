@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { Id } from '../../shared/base.ts'
 import { Op, Reduction, Usage, type Evidence } from '../../shared/domain.ts'
-import { ToolSummary } from '../../shared/events.ts'
+import { CallActivity, ToolSummary } from '../../shared/events.ts'
 import type { Journal } from '../storage/journal.ts'
 import { failure, type Transaction } from '../storage/transaction.ts'
 import { saveTask } from './sessions.ts'
@@ -111,6 +111,15 @@ export class Progress {
       flush: () => flush(),
       finish: (state: 'complete' | 'interrupted') => flush(state),
     }
+  }
+
+  async phase(input: Op, activity: CallActivity) {
+    const op = Op.parse(input)
+    const payload = CallActivity.parse(activity)
+    await this.#db.write(tx => {
+      const { scope } = active(tx, op)
+      tx.emit(op.sessionId, { ...scope, type: 'call.progressed', payload })
+    })
   }
 
   async usage(input: Op, id: Id, item: Usage) {

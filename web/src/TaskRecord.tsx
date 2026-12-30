@@ -1,5 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react'
 import type { ApprovalRequest, ApprovalState, TaskOutput } from '../../shared/domain.ts'
+import type { CallPhase } from '../../shared/events.ts'
 import { commandText, taskLabel, usage, type TaskView } from './conversation-model.ts'
 import { errorText, SetupError, type Client } from './setup.ts'
 import { Icon } from './ui.tsx'
@@ -109,10 +110,16 @@ export function OutputText({ value }: { value: Pick<TaskOutput,'text'|'state'> }
   </div>
 }
 
+const phaseLabels: Record<CallPhase, string> = {
+  waiting: '等待模型响应', thinking: '正在思考', responding: '正在输出回复', calling_tool: '正在生成工具参数',
+}
+
 export function TaskRecord({ api, task, outputs, approvals }: {
   api:Client, task:TaskView, outputs:TaskOutput[], approvals:ApprovalRequest[]
 }) {
   const { binding, integration, result, tools, excluded } = task
+  const activity = task.state === 'running' ? task.activity : undefined
+  const phase = activity && phaseLabels[activity.phase] + (activity.toolName ? ' · ' + activity.toolName : '')
   const member = task.parentId !== null
   const evidence = new Set(tools.map(t=>t.evidenceId))
   return <details className={'task-record' + (member ? ' member' : '')}>
@@ -122,6 +129,7 @@ export function TaskRecord({ api, task, outputs, approvals }: {
         <strong>{member ? binding?.name ?? '成员' : '主任务记录'}</strong>
         {member && <small>{task.goal}</small>}
         <small>{binding ? binding.modelId + ' · ' : ''}{tools.length} 个工具请求 · {task.callCount} 次调用</small>
+        {phase && <small className="call-phase" role="status">{phase}</small>}
       </span>
       <TaskBadge task={task}/><Icon name="chevron" size={15}/>
     </summary>
@@ -134,6 +142,7 @@ export function TaskRecord({ api, task, outputs, approvals }: {
         </>}
         <small>Agent <code>{task.agentId}</code> · 团队 v{task.teamVersion}</small>
         <small>任务 <code>{task.id}</code></small>
+        {activity && <small className="call-phase">{phase} · 调用 <code>{activity.callId}</code></small>}
         {task.replacesId && <small>接替任务 <code>{task.replacesId}</code></small>}
       </div>
       <UsageInfo tasks={[task]}/>

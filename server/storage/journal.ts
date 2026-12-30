@@ -2,7 +2,7 @@ import { createHmac } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import type { z } from 'zod'
 import { Hash, Id, NonBlank, Positive, Time, UInt } from '../../shared/base.ts'
-import { AgentEvent, CursorError, ToolSummary } from '../../shared/events.ts'
+import { AgentEvent, CallActivity, CursorError, ToolSummary } from '../../shared/events.ts'
 import { AgentProfile, Evidence, Exclusion, Message, ModelProfile, Session, TaskOutput } from '../../shared/domain.ts'
 import { checkVersion, routes } from '../../shared/http.ts'
 import { openDatabase } from './migrate.ts'
@@ -209,6 +209,17 @@ export class Journal {
       latest.set(tool.toolCallId, tool)
     }
     return [...latest.values()]
+  }
+  callActivity(sessionId: Id, taskId: Id, epoch: number): CallActivity | undefined {
+    const current = this.#db.prepare(`SELECT call_id FROM call_reservations
+      WHERE session_id=? AND task_id=? AND epoch=? AND ended_at IS NULL AND released=0
+      ORDER BY rowid DESC LIMIT 1`).get(sessionId, taskId, epoch)
+    if (!current) return
+    const callId = Id.parse(current.call_id)
+    const row = this.#db.prepare(`SELECT body -> 'payload' AS activity FROM events
+      WHERE session_id=? AND body ->> 'taskId'=? AND body ->> 'type'='call.progressed'
+        AND body ->> '$.payload.callId'=? ORDER BY seq DESC LIMIT 1`).get(sessionId, taskId, callId)
+    return row ? CallActivity.parse(JSON.parse(String(row.activity))) : { callId, phase: 'waiting', toolName: null }
   }
   callOutcome(sessionId: Id, callId: Id) {
     const row = this.#db.prepare(`SELECT root_id,task_id,model_id,model_version,started_at,ended_at,outcome

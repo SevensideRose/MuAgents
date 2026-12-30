@@ -31,7 +31,16 @@ function project(view: LiveView, event: AgentEvent): LiveView | undefined {
 
   const task = next.tasks.find(t=>t.id===taskId)
   if (!task || task.rootId !== rootId || task.agentId !== agentId) return
+  if ((event.type === 'message.done' || event.type === 'task.output.done') &&
+      task.activity?.callId === event.payload.callId) {
+    const { activity, ...ended } = task
+    next.tasks = next.tasks.map(t=>t===task ? ended : t)
+  }
   switch (event.type) {
+    case 'call.progressed':
+      if (task.state !== 'running' || rootId !== next.session.activeRootId) return
+      next.tasks = next.tasks.map(t=>t===task ? { ...t, activity:event.payload } : t)
+      break
     case 'message.delta':
     case 'message.done': {
       const { messageId:id, callId, text } = event.payload
@@ -61,7 +70,9 @@ function project(view: LiveView, event: AgentEvent): LiveView | undefined {
       const tool = event.payload
       const index = task.tools.findIndex(t=>t.toolCallId===tool.toolCallId)
       const tools = index<0 ? [...task.tools,tool] : task.tools.with(index,tool)
-      next.tasks = next.tasks.map(t=>t===task ? { ...t,tools } : t)
+      const updated = { ...task,tools }
+      if (event.type === 'tool.started') delete updated.activity
+      next.tasks = next.tasks.map(t=>t===task ? updated : t)
       break
     }
     default: return

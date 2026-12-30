@@ -117,11 +117,13 @@ async function develop(services: Services, op: Op, signal: AbortSignal, refs: re
       summaries.set(row.rootId, redact(prior.result.summary))
   }
   const groups: ContextGroup[] = []
+  let retries = 0
+  let resend = false
   for (;;) {
     signal.throwIfAborted()
     const callId = revision?.prepaid ? revision.callId : randomUUID()
     const { context, reduction } = packContext({ agent: promptAgent, task: promptTask, model, tools, callId, groups,
-      history, summaries, refs,
+      history, summaries, refs, resend,
       ...(revision && { constraints: revision.constraints }),
       ...(enabled.includes('delegate') && { members: promptMembers }) })
     if (reduction) await progress.reduced(op, reduction)
@@ -130,8 +132,18 @@ async function develop(services: Services, op: Op, signal: AbortSignal, refs: re
     const stream = profiles.stream(model.id, model.version, context, tools, signal, callId)
     if (revision) revision.prepaid = false
     const response = await consume(db, progress, op, callId, stream)
-    if (response.error) return { error: response.error, result: null }
     signal.throwIfAborted()
+    if (response.error) {
+      const { code, retryable } = response.error
+      if (!retryable || retries >= 2 || !['MODEL_INTERRUPTED', 'MODEL_TIMEOUT', 'MODEL_UNAVAILABLE'].includes(code))
+        return { error: { ...response.error, retryable: false }, result: null }
+      // 不把中断批次加入上下文。下次循环重新打包并申请独立的常规调用额度。
+      retries++
+      resend = code === 'MODEL_INTERRUPTED'
+      continue
+    }
+    retries = 0
+    resend = false
     if (!response.requests.length) {
       if (!response.answer.trim()) throw failure(422, 'GOAL_INCOMPLETE')
       return { result: { summary: response.answer, outstanding: [], evidenceIds: [], patchId: null }, error: null }
